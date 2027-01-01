@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         11_unified_chess_control
 // @namespace    http://tampermonkey.net/
-// @version      0.29.4
+// @version      0.29.5
 // @description  chess.com/lichess.org: задачи + Blitz≥3+0/Rapid/Classical. v0.12: Bullet-награда — окно 10–60 мин в конце расписания при solved≥400 (динамически растёт +10 мин/+100 задач до cap 60). UI прозрачный для ребёнка (4 состояния), работает в любой день недели, master toggle BULLET_REWARD_ENABLED. v0.12.2: компактный 2-строчный layout. v0.12.3: BULLET_REWARD_FORCE_OPEN_DATES — особые дни, 1 час Bullet гарантирован независимо от решённых задач. v0.12.4: критфикс — доска не скрывается на странице Bullet-партии при открытом окне (textHasAllowedType добавляет 'Пуля'/'Bullet'). v0.12.5: вт/чт вечернее окно сдвинуто на 17:00–20:00 (было 18:00) — +1 час игры в эти дни. v0.12.7: пятница — вечернее окно с 15:30 (было 18:00). v0.12.8: разблокирован просмотр+анализ конкретной партии (chess.com /game/<type>/<id>) — ребёнок может разбирать свои партии с /home; раньше выпадал блок-экран «доступны 3 ссылки» (allow-лист имел только /games мн.ч., не /game ед.ч.). v0.12.9: фикс time-overlay «Разблокируется в HH:MM» — подключается к DOM сразу (не через onReady): window.stop() в showBlockedOverlay прерывал загрузку до DOMContentLoaded → отложенный append не срабатывал и overlay не появлялся (на lichess пропадал, на chess.com мигал) + самовосстановление, если SPA вычистил ноду. НЕ связано с v0.12.8. v0.13.0: критфикс после редизайна lichess — доска больше не пропадает на страницах задач и тренажёров. Проверка типа игры (и скрытие доски через boardSelectors) запускается только там, где есть DOM-маркеры реальной партии или турнира; раньше она шла на любой странице, детект падал на document.title («Задачи • lichess.org») и прятал .main-board/.cg-wrap на /training, /storm, /streak, /analysis, /training/coordinate и мини-доски лобби. Замер headless-Chrome 28.07.2026: до фикса — 6 страниц с невидимой доской, после — 0, при этом Bullet-партия (1+0) по-прежнему блокируется, Блиц 3+0 открыт. v0.12.10: defensive — все обращения к document.body (трекер-маркер, окно прогресса, observeBody, racer-текст) с fallback на documentElement. После window.stop() в заблокированном окне body=null → скрипт падал с 'null.appendChild' ПОСЛЕ показа overlay (overlay не ломался, но доинициализация обрывалась, в консоли ошибка). v0.13.1: вечернее окно сдвинуто на 16:00–18:00 во все дни недели (было 18:00–20:00); длительность та же — 2 часа, сместилось только начало. Предыдущий вариант расписания оставлен закомментированным рядом для быстрого отката. v0.14.0: гонка загрузки при перезапуске браузера — ребёнок успевал отправить сообщение в первые 0.5–2 с, пока Tampermonkey ещё не внедрил скрипт (страница отрисована, блок-экран появлялся позже). Скрипт не может выполниться раньше расширения, поэтому окно закрыто с двух других сторон: (1) installSendGuard — предохранитель отправки в мире страницы (unsafeWindow): fetch, XMLHttpRequest, кадры WebSocket с msgSend/forumPost, sendBeacon, capture-слушатель submit и HTMLFormElement.prototype.submit; решение по URL ЗАПРОСА (deny-лист /inbox, /msg, /forum, /team/*/pm, /ublog, /coach, /@/*/note, chess.com /messages, /service/messages, /forum, /clubs/*/forum) и только для POST/PUT/PATCH/DELETE, поэтому легальные запросы сайтов не страдают. Набор текста занимает секунды — к моменту «Отправить» скрипт уже загружен и режет отправку, даже если блок-экран опоздал. (2) sanitizeBlockedUrl — перед document.write адрес вкладки подменяется на безопасный (/training, /puzzles), поэтому восстановление сессии больше не открывает /inbox повторно. Тумблеры SEND_GUARD_ENABLED и SANITIZE_BLOCKED_URL. Полностью гонку снимает только блокировка на уровне браузера (Chrome policy URLBlocklist) — см. README_RUS.md. v0.15.0: разрешены швейцарские турниры на lichess (были закрыты целиком с 2026-05-09). Открыты /swiss (расписание) и /swiss/<id> (участие), закрыто только создание своего турнира /swiss/new/<team> — симметрично Арене (/tournament/new). Правила отбора те же, что у Арены: строки расписания фильтрует filterSwissRows (UltraBullet ¼+0/½+0 и варианты Atomic/Crazyhouse/960 скрыты всегда, Пуля 1+0/2+1 — только при открытом Bullet-окне), страницу самого турнира — applyRules через новый маркер .swiss__meta (контроль и тип берутся из первого <p>: «30+0 • Классика • Рейтинговый»); при несоответствии прячутся кнопка «Участвовать» и доска. Ссылки на /team в карточках швейцарок по-прежнему скрыты (раздел заблокирован), чат зрителей .mchat — тоже. v0.16.0: Stylus-шторка — третий слой защиты от гонки загрузки при перезапуске браузера (к sendGuard и sanitizeBlockedUrl из v0.14). Парный userstyle curtain.user.css (расширение Stylus, инжект мгновенный даже на холодном старте) прячет контент ВСЕХ сайтов: body display:none + тёмный экран «Загрузка…», пока на <html> нет атрибута data-ucc-armed. Скрипт ставит атрибут (armCurtain) только когда защита реально активна, в трёх точках: (1) конец инициализации — разрешённая страница; (2) replaceDocument — блок-экран: атрибут зашит прямо в записываемый <html> + повторный armCurtain после document.close на случай реинжекта Stylus; (3) showBlockedOverlay — time-блок по расписанию. При редиректе трекера шторка НЕ снимается — контент запрещённой страницы не мелькает до навигации. Если скрипт упал до конца инициализации или Tampermonkey вовсе не внедрился — шторка остаётся (fail-closed): ребёнок видит «Загрузка…», а не живую страницу. Установка userstyle — raw-ссылка на curtain.user.css (см. README). v0.17.0: новая настройка LICHESS_FULL_UNLOCK_DATES (аналог LICHESS_DISABLED_DATES, но шире) — по дате (YYYY-MM-DD) снимает с lichess.org ВООБЩЕ ВСЕ ограничения скрипта: расписание окон, дневную цель задач (не редиректит на /training), фильтр типов игр/турниров, скрытие ссылок на разделы и блокировку отправки сообщений/постов (urlBlocker + sendGuard). Проверяется единой функцией isLichessFullyUnlockedToday() (HOST === lichess.org && дата в списке), подключена во все точки, где раньше был жёсткий блок: initUrlBlocker, initTimeBlocker.applyState, initTracker, initAutoHideBlockedPaths, initLichessFilter, compileSendGuardRules. Chess.com не затрагивается — ограничение только для lichess. На 2026-08-20 добавлена дата в список по просьбе Vladimir. v0.17.1: критфикс — сообщения на lichess всё ещё блокировались в разблокированный день (ребёнок увидел «Отправка сообщений заблокирована родительским контролем»). Причина — WebSocket-фильтр в installSendGuard режет кадры lichess-сокета ({"t":"msgSend",...}) по СОДЕРЖИМОМУ через отдельный массив wsPayloadRules, а не через host-keyed compiled (который уже был исправлен в v0.17.0 через compileSendGuardRules). isLichessFullyUnlockedToday() теперь проверяется и здесь — при полном снятии ограничений wsPayloadRules = []. v0.17.2: критфикс — «полная разблокировка» lichess на дату снимала и расписание блокировки компьютера, а не только внутренние ограничения lichess: initTimeBlocker.applyState на isLichessFullyUnlockedToday() открывал lichess КРУГЛОСУТОЧНО в этот день, игнорируя SCHEDULE_WEEKLY/SCHEDULE_OVERRIDES — то есть ребёнок мог играть в lichess вне разрешённых окон (например ночью). Убрана проверка isLichessFullyUnlockedToday() из applyState — расписание теперь всегда действует, LICHESS_FULL_UNLOCK_DATES снимает только тип игр/турниров, дневную цель задач и блокировку сообщений, как и задумывалось изначально. v0.18.0: LICHESS_FULL_UNLOCK_DATES перестал быть «флагом на весь день» и стал ОКНОМ. (1) Полная разблокировка теперь действует только ВНУТРИ окон стандартного расписания дня (SCHEDULE_WEEKLY + SCHEDULE_OVERRIDES): режим LICHESS_FULL_UNLOCK_MODE = 'schedule' (по умолчанию), 'always' возвращает поведение v0.17 (весь календарный день), а LICHESS_FULL_UNLOCK_WINDOWS задаёт свои часы на конкретную дату. Проверка переехала с isLichessFullyUnlockedToday() на isLichessFullyUnlockedNow() — она учитывает и дату, и текущее время. (2) Разблокировка ЗАРАБАТЫВАЕТСЯ: при LICHESS_FULL_UNLOCK_ON_TASK_TARGET=true она включается САМА, как только решено задач >= дневной нормы (TASK_TARGETS_WEEKLY/SPECIAL или явный порог LICHESS_FULL_UNLOCK_TASK_THRESHOLD), и действует до конца текущего окна расписания. (3) Состояние стало динамическим: раньше все модули решали один раз при загрузке страницы, теперь refreshFullUnlockState() тикает вместе с timeBlocker (раз в минуту и по poll) и после каждой засчитанной задачи — CSS-скрытия lichess-фильтра и ссылок на запрещённые разделы лежат в управляемых <style>, которые гасятся и возвращаются на лету, sendGuard пересобирает правила при смене состояния, applyRules снимает inline-скрытия. Норма выполнена в 17:10 — lichess открывается без перезагрузки страницы и закрывается сам в конце окна. (4) Трекер в разблокированный день больше не выключается целиком: снимается только редирект на /racer, счёт задач, окно прогресса и Bullet-награда продолжают работать (раньше initTracker выходил сразу и решённые задачи переставали считаться). (5) В окне прогресса третья строка «🔓 lichess открыт полностью до HH:MM» с причиной (норма/особый день). v0.18.1: дневной минимум задач поднят до 300 в каждый день недели (будни были 100, четверг уже 300, выходные остаются 1000). Прежний набор оставлен закомментированным рядом для быстрого отката. Тот же порог теперь открывает и полную разблокировку lichess, пока LICHESS_FULL_UNLOCK_TASK_THRESHOLD = null. v0.19.0: удалённое управление настройками включено — родитель правит их в Telegram-боте @chessday_control_bot, бот кладёт JSON на https://cfg.allcantrip.ru/tm/chess-control-config.json, скрипт опрашивает файл раз в минуту и применяет изменения НА ЛЕТУ (расписание, дневная норма, свободный lichess, окно Bullet) без перезагрузки страницы и без правки кода на компьютере ребёнка. Что можно менять удалённо — жёстко ограничено списком REMOTE_CONFIG_PATHS: ядро запрета (разрешённые домены и разделы, предохранитель отправки сообщений, селекторы) удалённо НЕ управляется. Три предохранителя: (1) файл недоступен или пуст — действуют локальные настройки этого скрипта, они самые строгие; (2) у кэша появился срок годности cacheMaxAgeMs — при долгой потере связи выданное послабление перестаёт действовать, а не живёт вечно; (3) все разовые послабления привязаны к дате, поэтому протухают сами с календарём. В белый список добавлены bulletReward.* и chessCom.minBaseTimeSeconds — раньше награда Bullet и минимальный контроль времени удалённо не управлялись вовсе. Производное lichess.minBaseMinutes пересчитывается после каждого применения (syncDerivedConfig), иначе минимальный контроль менялся бы только на chess.com. initRemoteConfig() поднимается ПОСЛЕДНИМ, уже после armCurtain: на холодном старте сначала действуют строгие локальные правила, послабления догоняют через мгновение — fail-closed. v0.20.0: ТЕЛЕМЕТРИЯ РЕШЕНИЙ. Раньше о поведении скрипта на компьютере ребёнка судили со слов («не работает», «перекидывает»), и каждая такая фраза стоила круга догадок. Теперь скрипт пишет короткие записи о каждом ПРИНЯТОМ РЕШЕНИИ: какую страницу открывали, пропустили её или закрыли и по какому правилу. Точки съёма: initUrlBlocker (домен в блок-листе / домен не разрешён / раздел не разрешён / пропущено), гейт трекера (редирект на гонку, с числом решённых и нормой), блокировка по расписанию, применение удалённого конфига, смена состояния полной разблокировки. Содержимое страниц НЕ собирается — только адрес и имя сработавшего правила. Очередь копится в GM-хранилище, поэтому события переживают редирект и перезапуск браузера, и уходят пакетом на https://cfg.allcantrip.ru/tm/log. Если приёмник недоступен, очередь просто ждёт: телеметрия НИКОГДА не влияет на решения и не мешает работе. Тумблер telemetry.enabled в белом списке — включается и гасится из бота. v0.21.0: journal стал пригоден для РАЗБОРА, а не только для просмотра. Голого вердикта мало: «раздел не разрешён» не отвечает на вопрос, откуда ребёнок туда шёл и в каком состоянии был скрипт. Теперь в каждой записи едет контекст — решено задач из нормы, выполнена ли норма, активное окно расписания, снят ли контроль lichess — и связка событий: у каждой загрузки страницы свой короткий номер (nav), поэтому цепочка «нажал ссылку → развернуло → попал на гонку» читается как одна история, а не как три случайные строки. Добавлен referrer (откуда пришли — единственный способ узнать, какую кнопку нажимали), реальная версия скрипта из GM_info вместо зашитой строки и перехват ошибок: если скрипт падает, это видно, а раньше выглядело как «просто не работает». Ошибок шлём не больше трёх на загрузку, чтобы сломанный сайт не забил журнал. Ещё одна правка важнее прочих: в ветках, которые кончаются блок-экраном или редиректом, очередь сбрасывается НЕМЕДЛЕННО — раньше эти события ждали следующей открытой страницы, то есть именно самые интересные записи приходили с опозданием или не приходили вовсе. v0.22.0: КРИТФИКС порядка — удалённые настройки не действовали на решения. Симптом: родитель продлевал окно до 22:20 и снимал норму задач, а ребёнка всё равно разворачивало на гонку и закрывало блок-экраном. Журнал решений показал причину прямо: скрипт судил по окнам «09:00-12:00, 16:00-18:00» и норме 1000, то есть по ЗАВОДСКИМ значениям, хотя файл с сервера приходил и применялся. Виноват порядок, введённый в v0.19: initRemoteConfig() стоял в самом конце инициализации, ПОСЛЕ initUrlBlocker, initTimeBlocker и initTracker. Рассуждение «сначала строгое, послабления догоняют» верно для СЕТИ, но кэш под него попал зря: все решения текущей загрузки успевали принять по локальным настройкам, а при развороте трекера на гонку (initTracker возвращает redirected → ранний return) до загрузки конфига дело не доходило вовсе — и так на каждой странице, по кругу. Теперь кэш применяется ПЕРВЫМ делом, до всех модулей (primeConfigFromCache), а сеть по-прежнему опрашивается в конце и на лету. Безопасность не пострадала: у кэша есть срок годности (cacheMaxAgeMs), а пустой или протухший кэш означает работу по локальным, самым строгим настройкам. В журнал добавлено событие prime — видно, по какому конфигу принимались решения ДО обращения к сети. v0.23.0: открыта СТРАНИЦА команды на lichess (/team/<имя>), остальной раздел команд закрыт как прежде. Нашлось по журналу решений: единственный адрес, который за вечер закрыло правило путей, это страница команды, и заходили на неё четырежды. Причина понятна — швейцарские турниры на lichess проводятся командами, участие в них мы открыли ещё в v0.15, а вступить в команду было нельзя: ребёнок видел турнир, жал на команду и упирался в блок-экран. Теперь `/team/<имя>` разрешена точечным правилом, а закрытыми остались каталог `/team`, форум команды, рассылка по участникам, список участников и профили игроков — то есть всё, ради чего раздел и закрывали. Сверх того рассылку и форум команды по-прежнему режет предохранитель отправки, так что даже с открытой страницы отправить оттуда нечего. Технически: `/team` убран из block (иначе префикс закрывал и саму страницу), вместо него два узких правила в blockRegex — на каталог и на любой подпуть команды. v0.24.0: ЮТУБ НА КОНКРЕТНЫЙ ДЕНЬ. youtube.com лежал в блок-листе доменов и открыть его на день было нечем — только правкой кода на компьютере ребёнка. Теперь это разовое разрешение по дате, как свободный lichess: YOUTUBE_UNLOCK_DATES (дата), YOUTUBE_UNLOCK_MODE/YOUTUBE_UNLOCK_WINDOWS (часы внутри дня), YOUTUBE_UNLOCK_AFTER_TASK_TARGET (открыть только после дневной нормы задач). Три из них (даты, часы, «после нормы») в белом списке REMOTE_CONFIG_PATHS, то есть выдаются из бота с телефона; MODE остался локальным — при действующем расписании 'always' и 'schedule' неразличимы, а белый список обязан совпадать с тем, чем бот реально управляет. Важно, где стоит проверка: isYoutubeUnlockedNow() вызывается в initUrlBlocker ПЕРЕД блок-листом, а сам youtube.com из blockedHosts НЕ вынимается — разрешение перешагивает запрет на сегодня и только на хостах из youtube.hosts (youtube.com со всеми поддоменами и youtu.be). Список хостов удалённо НЕ управляется и в белый список не попал сознательно: подменить его файлом с сервера — открыть любой сайт одной строкой. Что НЕ снимается: расписание блокировки компьютера, вне окна экран закрыт в любой день (тот же критфикс v0.17.2). Гейт трекера в разрешённый день ютуб не разворачивает на /training, но при afterTaskTarget=true разрешение просто не включится, пока норма не сделана. Окно тикает вместе с timeBlocker (refreshYoutubeUnlockState): разрешение «до 17:00» закрывает уже открытую вкладку само, не дожидаясь перехода по ссылке. Приборы: repro_youtube.js (решение по дате/окну/норме/хосту) и repro_remote_config.js (граница белого списка). v0.24.1: КРИТФИКС — разрешённая страница навсегда оставалась под шторкой Stylus («⏳ Загрузка…»). Вскрылось сразу после v0.24 на ютубе. Скрипт работает в 'use strict', а предохранитель отправки ставил перехват голым присваиванием `page.fetch = ...`; там, где интринсик объявлен неперезаписываемым (frozen intrinsics, Trusted Types, чужое расширение), это не «не сработало», а TypeError «Cannot assign to read only property», уносивший ВСЮ инициализацию — включая armCurtain, который шторку и снимает. Ребёнок получал вечную «Загрузка…» вместо страницы, причём и блок-экран в этом состоянии тоже не выпадал. До v0.24 этого не видел никто: любой сайт вне chess.com и lichess закрывался блок-экраном раньше, чем дело доходило до настоящей работы предохранителя, а блок-экран ставит data-ucc-armed сам. Починено тремя слоями. (1) Каждый перехват внутри installSendGuard идёт через patchSlot: проверяет дескриптор, ставится где можно и молча отступает где нельзя. (2) В main() падение предохранителя больше не уносит инициализацию, но решение честное — если у хоста ЕСТЬ правила отправки (chess.com, lichess), упавший предохранитель считается отказом последней линии и страница остаётся закрытой; если правил нет, охранять нечего. Косметические фильтры (скрытие ссылок на закрытые разделы) тоже под try/catch: это оформление, а не запрет, и их падение не должно стоить страницы. Расписание и гейт трекера НЕ под catch сознательно — их отказ и есть повод остаться закрытым. (3) armCurtain при отсутствующем <html> (очень раннее внедрение) больше не пропадает молча, а дожидается DOM. Ловушка ошибок вынесена из initTelemetry в initErrorCapture и поднимается ПЕРВЫМ шагом: раньше слушатели ставились последней строкой инициализации, поэтому падение внутри самой инициализации не попадало в журнал вообще — за тот заход на ютуб в журнале была одна строка prime и больше ничего. Прибор: repro_curtain.js (12 проверок, настоящий Chrome, замороженные интринсики), на v0.24.0 он красный. v0.24.2: блок-экран показывает дорогу к открытому ютубу. Journal 21.09: норма выполнена, окно идёт, разрешение ютуба на сегодня лежит в конфиге — а ребёнка развернуло на www.google.com/search «домен не в списке разрешённых», и событий по youtube.com за утро нет ВООБЩЕ. Причина бытовая: адрес целиком никто не набирает, слово из адресной строки уходит в поиск, блок-экран выпадает на google.com и предлагает три ссылки на шахматы. Вывод ребёнка — «ютуб закрыт», хотя он открыт и ждёт. Теперь, пока разрешение действует, первой ссылкой на любом блок-экране стоит YouTube. Разрешений это не добавляет: google.com как был закрыт, так и остался. Технически isYoutubeUnlockedNow() разделена на две — isYoutubeGrantActiveNow() (есть ли разрешение сейчас, без оглядки на текущий хост) и проверку хоста поверх неё: список ссылок нужен именно на ЧУЖОМ хосте. Прибор: repro_curtain.js, секция 4б. v0.24.3: вместе с ютубом открывается поиск Google — решение Vladimir 21.09 после того, как журнал показал, что ребёнок до ютуба не доходил вовсе: слово из адресной строки уходило в поиск, и блок-экран выпадал на google.com. Спутники живут в YOUTUBE_COMPANION_HOSTS ['google.com', 'www.google.com'] и действуют ровно в те же дни и часы, что само разрешение. 🔴 Спутники сверяются ТОЧНЫМ совпадением хоста, а не через hostMatches, как YOUTUBE_HOSTS: запись 'google.com' в обычной проверке открыла бы весь *.google.com — почту, диск, документы, вход в аккаунт и chromewebstore.google.com, то есть установку расширений, которой родительский контроль и сносят. Список спутников — ядро запрета, в REMOTE_CONFIG_PATHS не попал, подменить его файлом с сервера нельзя. Прибор repro_youtube.js обходит соседей по *.google.com поимённо (58 проверок). v0.24.4: КРИТФИКС — на сайте с Trusted Types скрипт умирал на РАЗРЕШЁННОЙ странице. Журнал 21.09 07:16 назвал причину прямо, для этого ловушка ошибок и переехала в начало (v0.24.1): «urlblock allowed | ютуб открыт на сегодня», следом «TypeError: Failed to set the innerHTML property on Element: This document requires TrustedHTML assignment» — и вечная «Загрузка…». Блокировщик ютуб пропускал верно, убивал СЛЕДУЮЩИЙ шаг: applyState на разрешённой странице зовёт hideBlockedOverlay, тот создаёт overlay расписания, чтобы его спрятать, и присваивание innerHTML бросает. main() умирал до armCurtain. Убраны ВСЕ HTML-приёмники: overlay расписания, окно прогресса и строка задач собираются через createElement/textContent. document.write в блок-экране — тоже приёмник, поэтому на таких сайтах не появлялся и сам запрет: добавлен запасной путь renderBlockScreenViaDom (replaceChildren + повторная сборка по таймеру, потому что документ целиком не заменён и SPA может отрисоваться поверх). Приёмник проверяется ДО document.open: тот сносит текущий документ первым же вызовом, и если write следом бросит, ловить уже нечего — вкладка уходит в ошибку сети. window.stop() в запасном пути отложен до появления <html> по той же причине. Прибор repro_curtain.js, секция 6: стенд отдаёт заголовок require-trusted-types-for, на v0.24.3 он красный с той же самой ошибкой. v0.25.0: в дневной счётчик задач идут верно решённые задачи «Тактических дуэлей» chess.com (/puzzles/battle) — только своя дуэль (в этой вкладке уходили свои ходы PUT /service/battle/.../puzzles), просмотр чужой дуэли не засчитывается; итог берётся из состояния дуэли с сервера (задачи completed), запасной путь — очки в модалке конца, дедуп по id дуэли. v0.25.1: открыт раздел «Библиотека» chess.com (/library) — свои коллекции партий для подготовки к соперникам. v0.26.0: свои сайты на день из бота (extraSites.grants) — любой домен на выбранные даты, с поддоменами; спутники входа Microsoft для Teams; блок-лист и расписание по-прежнему главнее, шахматные разделы слой не трогает. v0.26.1: фреймы любого домена внутри открытого сайта открыты вместе с ним (хост верхней страницы — location.ancestorOrigins; блок-лист главнее); в журнале отказов метка frame/top. v0.27.0: обычные задачи chess.com с рейтингом идут в норму (1 за верно решённую с первой попытки, по ответу SubmitRatedSolution); партия по новому адресу /game/<id> открыта; арены и турниры chess.com открыты после нормы с фильтром Bullet/вариантов по шапке события; переходы внутри сайта (pushState) сверяются с разделами; чат chess.com (/service/chat), клубы и заявки в друзья закрыты на уровне запросов, отрезанные запросы пишутся в журнал (guard). v0.27.2: клубные турниры и арены chess.com — открыто ЧТЕНИЕ двух списков «мои клубы» (GET /callback/clubs/user/member и /admin): без них кнопка «Join» в клубном турнире падала с «failed to load clubs»; вступление в клуб, вызовы и чат клубов по-прежнему закрыты. v0.27.3: в левом меню chess.com снова виден пункт «Другие» — ведёт прямо в свои «Коллекции» (/analysis/collections), в его подменю оставлены только «Коллекции»; страница /other по-прежнему закрыта. v0.28.0: студии lichess по ссылке — бот открывает конкретную студию (/study/<id> и её главы) на сегодня/неделю/пока не закроют или после нормы (lichess.studyGrants); список и поиск студий закрыты как раньше; открытые студии — первыми ссылками на блок-экране. v0.28.1: срок студии — точное время от нажатия в боте (24 часа / 3 дня / 7 дней), вечером открыли — утром открыто; кнопка «📚 студия» в окне прогресса на lichess и chess.com, пока срок не истёк (на страницах партий окно ради неё не всплывает); «все студии сегодня» из бота (lichess.studiesOpenDates) — без кнопки у ребёнка, норма действует. v0.28.2: проверка Cloudflare (challenges.cloudflare.com) на входе lichess/chess.com открыта — только как фрейм внутри шахматного сайта; раньше блок-экран во фрейме давал «Captcha error: 300030» и войти по паролю было нельзя. v0.28.3: lichess перенёс партии на /game/<id> — адрес открыт (раньше партия из лобби получала блок-экран «раздел не разрешён» и бросалась); пуля по-прежнему закрыта проверкой типа партии.
 // @author       vdrecords
 // @homepage     https://github.com/vdrecords/crestrictions
@@ -259,7 +259,10 @@
     const YANDEX_GAMES_AD_RE = '^https?://(?:(?:www\\.)?yandex\\.(?:ru|com)/ads/|an\\.yandex\\.(?:ru|com)/|ad\\.mail\\.ru/|' +
         '(?:[a-z0-9-]+\\.)*(?:fuseplatform\\.net|googlesyndication\\.com|doubleclick\\.net|googletagservices\\.com|playgama\\.(?:com|net)|btloader\\.com|adfox\\.ru|confiant-integrations\\.net|adtrafficquality\\.google)/|imasdk\\.googleapis\\.com/)';
     // v0.29.4: рекламные блоки на самой странице — вырезаются по этим приметам.
+    // v0.29.5: + sticky-adv-container (новая колонка Яндекса, до трёх блоков), место под
+    // колонку в новой сетке страницы и ценник «без рекламы».
     const YANDEX_GAMES_AD_BLOCKS = '.sticky-banner-container, [class*="sticky-adv-banner"], [class*="adv-sticky-banner"], ' +
+        '[class*="sticky-adv-container"], [class*="new-navigation"][class*="__sticky--"], [class*="promo-noads"], ' +
         '[id*="adv-sticky-banner"], [id^="sticky-prowo-banner"], [class*="disable-adv-button"], [id^="google_ads_iframe"], [id^="yandex_rtb"]';
 
     // ─── 5.6 СТУДИИ LICHESS ПО ССЫЛКЕ (v0.28) ────────────────────────────────
@@ -1607,9 +1610,13 @@
         if (IS_FRAME || !isYandexGamesUnlockedNow()) return;
         // Колонка справа резервируется стилем width: calc(100% - 315px) у игры,
         // шапки и полосы похожих игр — возвращаем им полную ширину.
+        // v0.29.5: в двух других раскладках Яндекса ширина берётся не из style, а из
+        // переменной --desktop-sticky-width на body (у ребёнка 01.01.2027 игра была
+        // 1605 из 1920 на всех играх) — обнуляем саму переменную.
         const adCss = `
             ${CONFIG.yandexGames.adBlocks} { display: none !important; }
             #mount [style*="width: calc(100% - "] { width: 100% !important; right: 0 !important; }
+            body { --desktop-sticky-width: 0px !important; }
         `;
         addStyle(`${adCss} :root { --ucc-ad-style: 1; }`);
         startYandexGamesAdSweep(adCss);
@@ -1660,17 +1667,52 @@
 
         const reported = new Set();
         const report = (key, verdict, reason) => {
-            if (reported.has(key) || reported.size >= 5) return;
+            if (reported.has(key) || (reported.size >= 8 && key !== 'check')) return;
             reported.add(key);
-            telemetryPush('adblock', { verdict, reason: reason.slice(0, 200) });
+            telemetryPush('adblock', { verdict, reason: reason.slice(0, 480) });
         };
         const describe = (el, box) => `${el.id || String(el.className).slice(0, 60) || el.tagName} ${Math.round(box.width)}x${Math.round(box.height)}`;
         const hide = (el, why) => {
             const box = el.getBoundingClientRect();
             el.style.setProperty('display', 'none', 'important');
-            if (box.width > 0 && box.height > 0) report(why, 'removed', `${why}: ${describe(el, box)}`);
+            if (box.width > 0 && box.height > 0) report(describe(el, box), 'removed', `${why}: ${describe(el, box)}`);
         };
         const startedAt = Date.now();
+
+        const AD_MARKS = '[class*="sticky"], [class*="adv-"], [id*="adv-"], [id*="yandex_rtb"], [id*="google_ads"], ins';
+        // Что видно справа от игры (или поверх её правого края). Сама игра, её
+        // обёртки и наши таблички не в счёт.
+        const rightSideElement = (frame, x, part) => {
+            const el = document.elementFromPoint(x, window.innerHeight * part);
+            return !el || el.contains(frame) || el.closest('[id^="ucc-"]') ? null : el;
+        };
+        // v0.29.5: поднимаемся до самого крупного блока, который ещё целиком справа.
+        // Раньше подъём шёл до общего предка с игрой, и колонка в обёртке шириной во
+        // всю страницу пропускалась молча. Окно поверх всей игры — не колонка.
+        const adColumnAt = (el, frame, game, limit) => {
+            if (el.getBoundingClientRect().left < limit) return null;
+            while (el.parentElement && !el.parentElement.contains(frame) && el.parentElement.getBoundingClientRect().left >= limit) el = el.parentElement;
+            for (let up = el.parentElement; up && !up.contains(frame); up = up.parentElement) {
+                const box = up.getBoundingClientRect();
+                const overlap = Math.max(0, Math.min(box.right, game.right) - Math.max(box.left, game.left)) *
+                    Math.max(0, Math.min(box.bottom, game.bottom) - Math.max(box.top, game.top));
+                if (overlap > game.width * game.height * 0.4 && window.getComputedStyle(up).pointerEvents !== 'none') return null;
+            }
+            return el;
+        };
+        // Для журнала: имена того, что стоит справа, — по ним видно новую разметку.
+        const rightSideNames = (frame, x) => {
+            const names = new Set();
+            [0.25, 0.5, 0.75].forEach((part) => {
+                const el = rightSideElement(frame, x, part);
+                const chain = [];
+                for (let up = el; up && !up.contains(frame) && chain.length < 4; up = up.parentElement) {
+                    chain.push((up.id || String(up.className).split(' ')[0] || up.tagName).slice(0, 45));
+                }
+                if (chain.length) names.add(chain.join(' < '));
+            });
+            return [...names].join(' | ') || 'пусто';
+        };
 
         const sweep = () => {
             if (!document.body) return;
@@ -1685,21 +1727,30 @@
             if (!frame) return;
             const vw = document.documentElement.clientWidth;
             const game = frame.getBoundingClientRect();
-            if (game.width > 0 && game.left <= 2 && vw - game.right >= 120) {
-                const narrowed = [];
-                for (let el = frame; el && el !== document.body; el = el.parentElement) {
-                    if (Math.abs(el.getBoundingClientRect().right - game.right) <= 2) narrowed.push(el);
-                }
-                let found = false;
-                [0.2, 0.5, 0.8].forEach((part) => {
-                    let el = document.elementFromPoint((game.right + vw) / 2, window.innerHeight * part);
-                    if (!el || el.contains(frame)) return;
-                    while (el.parentElement && !el.parentElement.contains(frame)) el = el.parentElement;
-                    if (el.getBoundingClientRect().left < game.right - 8) return;
-                    found = true;
-                    hide(el, 'незнакомая колонка вырезана');
+            if (game.width > 0) {
+                // Шире 400 px — не колонка, а мини-окно игры рядом с другим содержимым.
+                const spare = vw - game.right;
+                const gap = spare >= 120 && spare <= 400;
+                const limit = gap ? game.right - 8 : vw - 380;
+                let foreign = false;
+                [0.15, 0.35, 0.5, 0.65, 0.8].forEach((part) => {
+                    const el = rightSideElement(frame, gap ? (game.right + vw) / 2 : vw - 150, part);
+                    if (!el) return;
+                    foreign = true;
+                    const column = adColumnAt(el, frame, game, limit);
+                    // Игра уже во всю ширину — значит, блок лежит поверх неё, как и
+                    // обычное меню. Гасим только то, что само называется рекламой.
+                    if (column && (gap || column.matches(AD_MARKS) || column.querySelector(AD_MARKS))) {
+                        hide(column, 'незнакомая колонка вырезана');
+                        foreign = false;
+                    }
                 });
-                if (found) narrowed.forEach((el) => el.style.setProperty('width', '100%', 'important'));
+                // Место справа пустое (или только что освободилось) — отдаём игре.
+                if (gap && !foreign) {
+                    for (let el = frame; el && el !== document.body; el = el.parentElement) {
+                        if (Math.abs(el.getBoundingClientRect().right - game.right) <= 2) el.style.setProperty('width', '100%', 'important');
+                    }
+                }
             }
 
             // Одна строка на страницу игры: видно с сервера, чиста ли она на деле.
@@ -1707,7 +1758,7 @@
                 const now = frame.getBoundingClientRect();
                 const styled = window.getComputedStyle(document.documentElement).getPropertyValue('--ucc-ad-style').trim() === '1';
                 report('check', vw - now.right < 120 ? 'clean' : 'gap',
-                    `игра ${Math.round(now.width)} из ${vw}; основной стиль ${styled ? 'на месте' : 'ПРОПАЛ'}`);
+                    `игра ${Math.round(now.width)} из ${vw}; основной стиль ${styled ? 'на месте' : 'ПРОПАЛ'}; справа: ${rightSideNames(frame, vw - 150)}`);
             }
         };
         window.setInterval(() => {
@@ -3616,6 +3667,10 @@
             'position:fixed',
             'top:12px',
             'left:12px',
+            'right:auto',
+            'bottom:auto',
+            'margin:0',
+            'border:0',
             'z-index:2147483647',
             'padding:10px 14px',
             'border-radius:10px',
@@ -3624,6 +3679,14 @@
             'font:700 14px Arial, sans-serif',
             'box-shadow:0 10px 24px rgba(0,0,0,0.18)'
         ].join(';');
+        // v0.29.5: popover — верхний слой браузера: табличка видна и над игрой,
+        // развёрнутой на весь экран (раньше там выручала копия внутри фрейма).
+        if (typeof el.showPopover === 'function') {
+            el.setAttribute('popover', 'manual');
+            document.addEventListener('fullscreenchange', () => {
+                if (el.style.display !== 'none') raiseWarning(el, true);
+            });
+        }
         // v0.12.9: подключаем сразу (тот же фикс гонки window.stop(), что и у overlay).
         const warnRoot = document.documentElement || document.body;
         if (warnRoot) warnRoot.appendChild(el);
@@ -3652,10 +3715,22 @@
         RUNTIME.timeBlocker.blocked = false;
     }
 
+    function raiseWarning(warning, again = false) {
+        if (typeof warning.showPopover !== 'function') return;
+        try {
+            const open = warning.matches(':popover-open');
+            if (open && !again) return;
+            // Кто показан последним, тот и сверху: после разворота игры показываем заново.
+            if (open) warning.hidePopover();
+            warning.showPopover();
+        } catch (error) { /* останется обычной табличкой поверх страницы */ }
+    }
+
     function showWarning(text) {
         const warning = ensureWarningTimer();
         warning.textContent = text;
         warning.style.display = 'block';
+        raiseWarning(warning);
     }
 
     function hideWarning() {
@@ -3754,7 +3829,9 @@
             // иначе в 17:15 табличка пропадала, а компьютер оставался открыт (21.12.2026).
             const blockEnd = getContinuousEnd(windows, activeWindow.end);
             const minutesLeft = blockEnd - currentMinutes;
-            if (minutesLeft > 0 && minutesLeft <= CONFIG.timeBlocker.warningMinutes) {
+            // v0.29.5: скрипт работает и в каждом фрейме, и каждый рисовал свою табличку —
+            // в Яндекс Играх их было две. Показывает только сама страница.
+            if (!IS_FRAME && minutesLeft > 0 && minutesLeft <= CONFIG.timeBlocker.warningMinutes) {
                 showWarning(`До блокировки осталось ${minutesLeft} мин.`);
             } else {
                 hideWarning();
